@@ -94,6 +94,27 @@ pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     h
 }
 
+fn commands() -> impl IntoIterator<Item = (&'static str, char, Act)> {
+    [
+        ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
+        ("Islands", g::APPS, Act::Open(What::Settings(Page::Islands))),
+        ("Drag mode", g::EDIT, Act::EditBar(true)),
+        ("Tray icons", g::PIN, Act::Open(What::Quick(Quick::Tray))),
+        ("Lock", g::LOCK, Act::Session(Session::Lock)),
+        ("Sleep", g::MOON, Act::Session(Session::Sleep)),
+        ("Restart", g::RESTART, Act::Session(Session::Restart)),
+        ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
+        ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
+        ("Focus", g::FOCUS, Act::Focus),
+        ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
+        ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
+        ("Clipboard", g::STASH, Act::Open(What::Clips)),
+        ("Colour picker", g::PICKER, Act::ColorPicker),
+        ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
+        ("Weather", g::SUN, Act::Open(What::Weather)),
+    ]
+}
+
 /// Everything that can be answered at once. Files arrive later, from `file_hit`.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let q = query.trim();
@@ -102,11 +123,14 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     }
     let mut v = vec![];
     if let Some(x) = calc::eval(q) {
-        let s = calc::show(x);
+        let mut s = calc::show(x);
+        if smooth_core::i18n::turkish() {
+            s = smooth_core::i18n::decimal(s);
+        }
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
     }
     let words: Vec<&str> = q.split_whitespace().collect();
-    if words.len() > 1 && ["timer", "minutnik"].contains(&words[0].to_lowercase().as_str()) {
+    if words.len() > 1 && ["timer", "minutnik", "zamanlayici"].contains(&words[0].chars().map(search::fold).collect::<String>().as_str()) {
         if let Some(s) = quickadd::duration(&words[1..].join(" ")) {
             v.push(hit(&format!("{} {}", tr("Timer"), smooth_core::date::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
         }
@@ -121,26 +145,24 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
-        ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
-        ("Lock", g::LOCK, Act::Session(Session::Lock)),
-        ("Sleep", g::MOON, Act::Session(Session::Sleep)),
-        ("Restart", g::RESTART, Act::Session(Session::Restart)),
-        ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
-        ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
-        ("Focus", g::FOCUS, Act::Focus),
-        ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
-        ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
-        ("Clipboard", g::STASH, Act::Open(What::Clips)),
-        ("Colour picker", g::PICKER, Act::ColorPicker),
-        ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
-        ("Weather", g::SUN, Act::Open(What::Weather)),
-    ];
-    for (name, glyph, act) in commands {
+    for (name, glyph, act) in commands() {
+        if name == "Drag mode" && st.cfg.bar.visible().next().is_none() {
+            continue;
+        }
         if name == "Weather" && st.weather.is_none() {
             continue;
         }
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        let mut score = search::score(q, tr(name)).max(search::score(q, name));
+        if name == "Islands" {
+            score = score.max(search::score(q, tr("Arrange islands")));
+        } else if name == "Tray icons" {
+            score = score.max(search::score(q, tr("Pin icons")));
+        } else if name == "Drag mode" {
+            for label in [tr("Alignment"), tr("Symmetry"), tr("Equal gaps")] {
+                score = score.max(search::score(q, label));
+            }
+        }
+        if let Some(s) = score {
             v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
         }
     }
@@ -182,7 +204,7 @@ pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
 mod tests {
     use super::*;
     fn state() -> State {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None };
         let mut st = State::new(Default::default(), look);
         st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
@@ -194,11 +216,22 @@ mod tests {
         assert_eq!(first("notep"), "Notepad");
         assert_eq!(first("2+2*3"), "8");
         assert_eq!(first("timer 10"), "Timer 10m");
+        assert!(matches!(results(&st, "zamanlayıcı 10 dk")[0].act, Act::Timer(600)));
+        assert!(matches!(results(&st, "ZAMANLAYICI 1 sa 30 dk")[0].act, Act::Timer(5400)));
         assert_eq!(first("yt lofi beats"), "YouTube: lofi beats");
         assert_eq!(first("rust-lang.org"), "rust-lang.org");
         assert_eq!(first("shut"), "Shut down");
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
         assert!(results(&st, "  ").is_empty());
+    }
+    #[test]
+    fn island_commands_open_the_matching_controls() {
+        let st = state();
+        assert!(matches!(results(&st, "Pin icons")[0].act, Act::Open(What::Quick(Quick::Tray))));
+        assert!(matches!(results(&st, "Arrange islands")[0].act, Act::Open(What::Settings(Page::Islands))));
+        for q in ["Symmetry", "Equal gaps", "Drag mode", "Alignment"] {
+            assert!(matches!(results(&st, q)[0].act, Act::EditBar(true)), "{q}");
+        }
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {
@@ -239,7 +272,11 @@ mod tests {
             }
         }
         let mut all: Vec<String> = PAGES.iter().map(|p| p.0.to_string()).collect();
-        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+        all.extend(commands().into_iter().map(|(name, _, _)| name.to_string()));
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        for dir in ["src", "../core/src", "../platform/src"] {
+            walk(&root.join(dir), &mut all);
+        }
         all.retain(|t| !t.contains("\").skip"));
         assert!(all.len() > 300);
         let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();

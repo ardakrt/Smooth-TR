@@ -49,11 +49,24 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (self.st.cfg.bar.floating_panels && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
+                    let from = (self.st.cfg.bar.floating_panels && panel_owner(&w, &self.st.cfg.bar).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
             Act::Close => self.close(true),
+            Act::EditBar(on) => self.edit_bar(on),
+            Act::CancelBarEdit => {
+                if let Some(original) = self.st.editing_bar.take() {
+                    self.set(|c| original.restore(&mut c.bar));
+                    self.edit_bar(false);
+                }
+            }
+            Act::Arrange(mode) => {
+                if let Some(screen) = self.screen(at.monitor).filter(|_| self.st.editing_bar.is_some()) {
+                    let (row, width) = (screen.bar_row().collect(), screen.ctx.w);
+                    self.set(|c| smooth_core::islands::arrange(&mut c.bar, row, width, mode));
+                }
+            }
 
             Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
@@ -323,6 +336,7 @@ impl App {
                 }
                 self.tray_icon(i, at, if again { tray::Click::Double } else { tray::Click::Left });
             }
+            Act::SmoothTray => self.open(What::Settings(Page::General), Some(at.monitor), None),
             Act::TrayMenu(i) => self.tray_icon(i, at, tray::Click::Right),
 
             Act::Wallpaper(p) => util::thread("set wallpaper", move || {

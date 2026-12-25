@@ -2,7 +2,8 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
-use smooth_core::color::{Color, Palette};
+use smooth_core::badges::Badge;
+use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -134,9 +135,8 @@ pub struct Sprite {
 }
 #[derive(Clone)]
 pub enum Drawn {
-    Icon(Rc<Bitmap>, f32),
-    /// Name to take a letter from while there is no icon.
-    Letter(String),
+    /// Draw the badge in the same layer so it travels with the icon.
+    App(Option<Rc<Bitmap>>, String, Option<Badge>),
     Dot(Color),
     /// The mark of Start.
     Mark,
@@ -144,8 +144,15 @@ pub enum Drawn {
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
-            (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
-            (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
+            (Drawn::App(a, x, m), Drawn::App(b, y, n)) => {
+                m == n
+                    && x == y
+                    && match (a, b) {
+                        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                        (None, None) => true,
+                        _ => false,
+                    }
+            }
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
             _ => false,
@@ -265,9 +272,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.spot(r, label, q, act)
     }
     /// The whole row is interactive. Padding positions only the switch itself.
-    pub fn toggle(&mut self, r: Rect, pad: f32, radius: f32, on: bool, label: &str, act: Act) {
+    pub fn toggle(&mut self, r: Rect, pad: f32, radius: f32, on: bool, label: &str, act: Act) -> &mut Spot {
         self.draw_toggle(r, pad, on);
-        self.spot(r, label, radius, act).role = Role::Toggle(on);
+        let s = self.spot(r, label, radius, act);
+        s.role = Role::Toggle(on);
+        s
     }
     fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
         let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
@@ -387,10 +396,37 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
+pub const APP_PAD_X: f32 = 6.0;
+pub const APP_PAD_Y: f32 = 4.0;
+
+pub fn draw_badge(p: &Painter, c: &Palette, badge: Badge, icon: Rect) {
+    let text = badge.label();
+    let (w, h) = match text.len() {
+        0 => (10.0, 10.0),
+        1 => (16.0, 16.0),
+        2 => (20.0, 16.0),
+        _ => (24.0, 16.0),
+    };
+    let r = rect(icon.right() + APP_PAD_X - w - if text.is_empty() { 2.0 } else { 0.0 }, icon.y - APP_PAD_Y, w, h);
+    p.fill(r, h / 2.0, c.solid);
+    p.fill(r.inset(1.0, 1.0), h / 2.0 - 1.0, rgb(0xd92342));
+    if !text.is_empty() {
+        p.text(&text, r, Ui::style(if text.len() > 2 { 9.5 } else { 10.5 }, 700, Color::WHITE, Align::Center));
+    }
+}
+
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
-        Drawn::Icon(b, o) => p.image_fit(b, r, *o),
-        Drawn::Letter(n) => letter(p, c, n, r),
+        Drawn::App(bitmap, name, badge) => {
+            let icon = r.inset(APP_PAD_X, APP_PAD_Y);
+            match bitmap {
+                Some(b) => p.image_fit(b, icon, 1.0),
+                None => letter(p, c, name, icon),
+            }
+            if let Some(b) = badge {
+                draw_badge(p, c, *b, icon);
+            }
+        }
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         // Four drops around a point.
         Drawn::Mark => {
@@ -413,5 +449,5 @@ pub fn bytes(n: u64) -> String {
         _ => (n / 1024.0, "KB"),
     };
     let s = if v >= 100.0 || u == "KB" { format!("{v:.0}") } else { format!("{v:.1}") };
-    format!("{} {u}", if smooth_core::i18n::polish() { s.replace('.', ",") } else { s })
+    format!("{} {u}", smooth_core::i18n::decimal(s))
 }

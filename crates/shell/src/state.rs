@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Island(Island),
+    BarEditor,
     Home,
     Start,
     Code,
@@ -64,11 +65,13 @@ pub enum Menu {
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
-    Bar,
+    Bar(Island),
+    Preview(Island),
     Power,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    Smooth,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +79,7 @@ pub enum Page {
     General,
     Look,
     Bar,
+    Islands,
     Home,
     Search,
     Alerts,
@@ -86,7 +90,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Islands, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -142,6 +146,9 @@ pub type Change = Rc<dyn Fn(&mut Config)>;
 #[derive(Clone)]
 pub enum Act {
     None,
+    EditBar(bool),
+    CancelBarEdit,
+    Arrange(smooth_core::islands::Arrangement),
     Open(What),
     Toggle(What),
     Close,
@@ -205,6 +212,7 @@ pub enum Act {
     Plan(u128),
     Tray(usize),
     TrayMenu(usize),
+    SmoothTray,
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),
@@ -333,6 +341,8 @@ pub enum Pill {
 }
 
 pub struct State {
+    /// Snapshot used to undo layout changes made while the toolbar is open.
+    pub editing_bar: Option<smooth_core::islands::Edit>,
     pub cfg: Config,
     pub look: os::util::SystemLook,
     pub pal: Palette,
@@ -377,6 +387,7 @@ pub struct State {
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
+    pub badges: smooth_core::badges::Badges,
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
@@ -430,6 +441,7 @@ impl State {
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
+            editing_bar: None,
             look,
             accent,
             now,
@@ -465,6 +477,7 @@ impl State {
             top: vec![],
             notes: vec![],
             notes_denied: false,
+            badges: Default::default(),
             toast: None,
             code: None,
             shot: None,
@@ -578,7 +591,12 @@ impl State {
             own
         }
     }
+    /// Keep the session current while hidden so switching Music back on works immediately.
+    pub fn visible_track(&self) -> Option<&os::media::Track> {
+        self.track.as_ref().filter(|_| self.cfg.home.media)
+    }
     pub fn pill(&self) -> Pill {
+        let track = self.visible_track();
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
@@ -593,13 +611,13 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if track.is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if track.is_some() {
             Pill::Media
         } else {
             Pill::Idle
@@ -640,6 +658,9 @@ impl State {
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
+    pub fn badge(&self, t: &Task) -> Option<smooth_core::badges::Badge> {
+        self.badges.get(&t.id).or_else(|| self.wins.iter().filter(|w| t.windows.contains(&w.hwnd)).find_map(|w| self.badges.get(&w.aumid)))
+    }
     pub fn unread(&self) -> usize {
         self.notes.len()
     }
@@ -650,7 +671,7 @@ mod tests {
     use super::*;
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
         st.main = 1;
         for (hwnd, id, monitor) in [(10, "a", 1), (11, "a", 2), (12, "b", 1)] {
             st.wins.push(os::wins::Win { hwnd, title: "x".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: false, monitor });
@@ -672,8 +693,41 @@ mod tests {
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
     }
     #[test]
+    fn music_switch_controls_playing_and_paused_tracks_in_the_pill() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
+        st.track = Some(os::media::Track {
+            app: "Player".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            cover: None,
+            playing: true,
+            position: 0.0,
+            duration: 90.0,
+            at: Instant::now(),
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            sources: 1,
+        });
+        assert_eq!(st.pill(), Pill::Media);
+        st.cfg.home.media = false;
+        assert_eq!(st.pill(), Pill::Idle);
+        st.events.push(Event { title: "Meeting".into(), place: String::new(), start: st.now + 60, end: st.now + 600, all_day: false });
+        assert_eq!(st.pill(), Pill::Next(0));
+        st.cfg.home.media = true;
+        assert_eq!(st.pill(), Pill::Media);
+        st.track.as_mut().unwrap().playing = false;
+        assert_eq!(st.pill(), Pill::Next(0));
+        st.events.clear();
+        assert_eq!(st.pill(), Pill::Media);
+        st.cfg.home.media = false;
+        assert_eq!(st.pill(), Pill::Idle);
+        st.cfg.home.media = true;
+        assert_eq!(st.pill(), Pill::Media);
+    }
+    #[test]
     fn a_holiday_lasts_all_day() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: smooth_core::config::Lang::En, accent: None });
         let d = Date::new(2026, 12, 24);
         st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
         for day in [d, d.add(1)] {

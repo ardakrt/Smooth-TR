@@ -4,11 +4,13 @@ use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
+use smooth_core::badges::Badge;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
+use smooth_core::islands::Arrangement;
 use smooth_core::{rect, Rect};
 
 pub const H: f32 = 40.0;
@@ -72,13 +74,56 @@ pub fn draw(ui: &mut Ui, i: Island) {
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
-        s.alt = Act::Open(What::Menu(Menu::Bar));
+        s.alt = Act::Open(What::Menu(Menu::Bar(i)));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+    if st.editing_bar.is_some() {
+        let area = ui.p.area();
+        ui.p.stroke(area.inset(1.0, 1.0), h * 0.5 - 1.0, 2.0, c.accent);
+        ui.p.fill(rect(area.cx() - 10.0, 3.0, 20.0, 2.5), 1.25, c.accent);
+        // An icon is a grip on the whole island here, never an app launch.
+        ui.out.spots.clear();
+        let s = ui.spot(area, super::settings::island_name(i), h * 0.5, Act::Open(What::Menu(Menu::Bar(i))));
+        s.alt = s.act.clone();
+    }
+}
+
+/// Controls stay above the bar so they never cover a drag target.
+pub fn editor(ui: &mut Ui) {
+    let mut row = ui.p.area().inset(9.0, 9.0);
+    let c = ui.c;
+    let compact = row.w < 530.0;
+    let done = row.cut_right(if compact { 42.0 } else { 88.0 });
+    if compact {
+        ui.button(done, None, "", Kind::Primary, Act::EditBar(false)).label = tr("Done").into();
+        ui.p.icon(g::CHECK, done, 16.0, c.on_accent);
+    } else {
+        ui.button(done, Some(g::CHECK), tr("Done"), Kind::Primary, Act::EditBar(false));
+    }
+    row.cut_right(5.0);
+    ui.icon_button(row.cut_right(36.0), g::CLOSE, tr("Cancel"), Act::CancelBarEdit).tip = Some(tr("Restore the layout from before editing").into());
+    row.cut_right(7.0);
+    let snap = row.cut_left(if compact { 52.0 } else { 136.0 });
+    if !compact {
+        ui.text(tr("Snapping"), rect(snap.x + 8.0, snap.y, snap.w - 55.0, snap.h), 13.0, 600, c.text);
+    }
+    ui.toggle(snap, 0.0, 12.0, ui.st.cfg.bar.snap, tr("Snapping"), Act::Set(std::rc::Rc::new(|cfg| cfg.bar.snap ^= true))).tip = Some(tr("Snap to the centre, edges and equal gaps").into());
+    row.cut_left(12.0);
+    ui.p.fill(row.cut_left(1.0).inset(0.0, 6.0), 0.5, c.line);
+    row.cut_left(10.0);
+    let actions = [
+        (tr("Centre bar"), Arrangement::Center, tr("Keep the gaps and centre the group")),
+        (tr("Symmetry"), Arrangement::Symmetric, tr("Match the outer margins and centre the middle island")),
+        (tr("Equal gaps"), Arrangement::Distribute, tr("Space islands evenly across the screen")),
+    ];
+    for (r, (label, mode, tip)) in row.columns(3, 4.0).into_iter().zip(actions) {
+        let button = ui.button(r, None, label, Kind::Normal, Act::Arrange(mode));
+        button.tip = Some(tip.into());
+    }
 }
 
 /// What an island says, in words.
@@ -104,7 +149,6 @@ fn detail(st: &State, i: Island) -> String {
 
 /// Islands that are one big button: what they are called and what they open.
 fn whole(st: &State, i: Island) -> Option<(String, Act)> {
-    let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Pill => Some(match st.pill() {
             Pill::Toast => {
@@ -127,15 +171,8 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
-        Island::Memory => w("Memory"),
-        Island::Cpu => w("Processor"),
-        Island::Disk => w("Disks"),
-        Island::Network => w("Network"),
-        Island::Ai => w("AI limits"),
-        Island::Github => w("GitHub"),
-        Island::ScreenTime => w("Screen time"),
-        Island::Wallpaper => w("Wallpaper"),
         Island::Status | Island::Apps | Island::Tray => None,
+        _ => Some((super::settings::island_name(i).into(), Act::Toggle(What::Widget(i)))),
     }
 }
 
@@ -146,7 +183,7 @@ fn on_bar(st: &State) -> impl Iterator<Item = (&smooth_core::usage::Plan, smooth
 }
 
 pub fn percent(v: f32) -> String {
-    format!("{}%", (v.clamp(0.0, 1.0) * 100.0).round() as u32)
+    smooth_core::i18n::percentage((v.clamp(0.0, 1.0) * 100.0).round() as u32)
 }
 pub fn load_color(c: &Palette, v: f32) -> Color {
     if v > 0.92 {
@@ -273,7 +310,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let r = rect(from, 4.0, f.x - from, f.h - 8.0);
                 if let Some(ui) = &mut f.ui {
                     let s = ui.spot(r, label, 16.0, act);
-                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    s.alt = Act::Open(What::Menu(Menu::Bar(i)));
                     s.detail = detail;
                 }
             };
@@ -301,12 +338,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(8.0);
                     f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
                     f.gap(3.0);
-                    f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
+                    f.sized(&smooth_core::i18n::percentage(b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                let wd = weekday_short(day.weekday());
+                let date = if smooth_core::i18n::turkish() { format!("{} {wd}", day.d) } else { format!("{wd} {}", day.d) };
+                f.text(&date, 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
@@ -404,9 +443,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 14.0, c.dim);
             f.gap(8.0);
+            if smooth_core::i18n::turkish() {
+                f.text(tr("today"), 12.5, 400, c.dim);
+                f.gap(5.0);
+            }
             f.text(&today.to_string(), 13.0, 600, c.text);
-            f.gap(5.0);
-            f.text(tr("today"), 12.5, 400, c.dim);
+            if !smooth_core::i18n::turkish() {
+                f.gap(5.0);
+                f.text(tr("today"), 12.5, 400, c.dim);
+            }
             f.gap(9.0);
             for i in (0..7).rev() {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
@@ -450,6 +495,15 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
     }
 }
 
+pub fn badge_label(name: &str, badge: Option<Badge>) -> String {
+    match badge {
+        Some(Badge::Count(n)) => format!("{name}, {}", tr("{} unread").replace("{}", &n.to_string())),
+        Some(Badge::MoreThan(n)) => format!("{name}, {}", tr("{} unread").replace("{}", &format!("{n}+"))),
+        Some(Badge::Dot) => format!("{name}, {}", tr("New activity")),
+        None => name.into(),
+    }
+}
+
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
@@ -468,19 +522,18 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let name = st.app_name(&t.id);
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
-            let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows", ["okno", "okna", "okien"])) };
-            let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
+            let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows", ["okno", "okna", "okien"], "pencere")) };
+            let badge = st.badge(t);
+            let label = badge_label(&name, badge);
+            let s = ui.spot(r.center(38.0, 34.0), &format!("{label}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
-            s.tip = Some(name.clone());
+            s.tip = Some(label);
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
             let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
             let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
-            let draw = match ui.st.icon(key) {
-                Some(b) => Drawn::Icon(b, 1.0),
-                None => Drawn::Letter(name),
-            };
-            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
+            let draw = Drawn::App(ui.st.icon(key), name, badge);
+            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon.inset(-APP_PAD_X, -APP_PAD_Y), draw, magnify: true });
             if !t.windows.is_empty() {
                 let w = if on {
                     16.0
@@ -521,6 +574,9 @@ pub fn doing(p: Phase) -> &'static str {
     }
 }
 pub fn greeting(st: &State) -> String {
+    if !st.cfg.bar.greeting {
+        return tr("Home").into();
+    }
     let hello = match minutes(st.now) / 60 {
         5..=11 => tr("Good morning"),
         12..=17 => tr("Good afternoon"),
@@ -553,7 +609,9 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
             f.gap(9.0);
-            f.text(&greeting(st), 13.5, 600, c.text);
+            let label = greeting(st);
+            let width = (f.sh.measure(&label, 13.5, 600, None).0.ceil() + 1.0).min(240.0);
+            f.add(width, |ui, r| ui.text(&label, r, 13.5, 600, c.text));
             f.gap(20.0);
         }
         Pill::Agents => {
@@ -569,8 +627,8 @@ fn pill(f: &mut Flow, st: &State) {
             let n = list.len() as u64;
             let title = match n {
                 1 => a.title.clone(),
-                _ if waits => plural(n, "agent waits for you", "agents wait for you", ["agent czeka na Ciebie", "agenci czekają na Ciebie", "agentów czeka na Ciebie"]),
-                _ => plural(n, "agent at work", "agents at work", ["agent pracuje", "agenci pracują", "agentów pracuje"]),
+                _ if waits => plural(n, "agent waits for you", "agents wait for you", ["agent czeka na Ciebie", "agenci czekają na Ciebie", "agentów czeka na Ciebie"], "ajan sizi bekliyor"),
+                _ => plural(n, "agent at work", "agents at work", ["agent pracuje", "agenci pracują", "agentów pracuje"], "ajan çalışıyor"),
             };
             let w = f.sh.measure(&title, 13.0, 600, None).0.ceil() + 2.0;
             f.add(w.clamp(60.0, 230.0), |ui, r| {
@@ -721,7 +779,18 @@ fn pill(f: &mut Flow, st: &State) {
             let w = f.sh.measure(&e.title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
             f.add(w, |ui, r| ui.text(&e.title, r, 13.0, 600, c.text));
             f.gap(8.0);
-            f.text(&if min > 0 { format!("{} {min} min", tr("in")) } else { tr("now").to_string() }, 12.5, 400, c.dim);
+            f.text(
+                &if min <= 0 {
+                    tr("now").to_string()
+                } else if smooth_core::i18n::turkish() {
+                    format!("{min} dk {}", tr("in"))
+                } else {
+                    format!("{} {min} min", tr("in"))
+                },
+                12.5,
+                400,
+                c.dim,
+            );
             f.gap(18.0);
         }
     }

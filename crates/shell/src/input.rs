@@ -39,6 +39,8 @@ pub enum Grab {
     /// An app being moved along the bar.
     App(String, isize),
     Island(Island),
+    /// The pointer's offset from the centre stays fixed for the whole drag.
+    Free(Island, f32, f32),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -133,7 +135,7 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
-                    (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && self.shown.panel.is_none() => {
+                    (Slot::Bar(i), None) if far > ISLAND_DRAG && self.shown.panel.is_none() && self.st.cfg.bar.positions.is_empty() => {
                         let i = *i;
                         let place = *place;
                         self.hide_tip();
@@ -165,6 +167,10 @@ impl App {
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
                 self.place_caret(n, slot, f, x, true);
+            }
+            Grab::Free(i, grip, _) => {
+                self.shown.held = Some((self.screens[n].m.id, *i, x - grip));
+                self.dirty |= topic::VIEW;
             }
             Grab::App(..) => self.drag_app(n, x),
             Grab::Island(i) => {
@@ -221,7 +227,7 @@ impl App {
         let win = self.screens[n].input;
         let hit = at.and_then(|(x, y)| self.screens[n].hit(&self.st, x, y)).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
-        let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        let over_apps = self.st.editing_bar.is_none() && matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
         if hit == self.hover {
             if let (true, Some((x, _))) = (over_apps, at) {
                 self.screens[n].lens_to(x);
@@ -275,7 +281,7 @@ impl App {
             _ => None,
         };
         if self.soft {
-            let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
+            let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(|w| crate::overlay::panel_owner(w, &self.st.cfg.bar)) == Some(i)));
             match (&windows, self.panel()) {
                 (Some(a), Some(What::Windows(b))) if a == b => self.cancel(Tick::Unhover),
                 // From one app to the next without waiting.
@@ -349,10 +355,25 @@ impl App {
             return;
         }
         let Some((slot, place)) = hit else { return };
+        if let Slot::Bar(i) = slot {
+            if self.st.editing_bar.is_some() && self.is_island(n, slot) {
+                if button == Button::Right {
+                    self.open_menu(What::Menu(Menu::Bar(i)), self.screens[n].m.id, x, y);
+                } else if button == Button::Left {
+                    if let Some(rect) = self.screens[n].island(i) {
+                        win::capture(Some(h));
+                        self.grab = Grab::Free(i, x - rect.cx(), x);
+                    }
+                }
+                return;
+            }
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
-                self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
+                if let Slot::Bar(i) = slot {
+                    self.open_menu(What::Menu(Menu::Bar(i)), self.screens[n].m.id, x, y);
+                }
             } else {
                 self.set_field(self.home_field());
             }
@@ -441,7 +462,7 @@ impl App {
                             self.dirty |= topic::SEARCH;
                         }
                         let act = match (&spot.alt, slot) {
-                            (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
+                            (Act::None, Slot::Bar(i)) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar(i))),
                             (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => {
                                 let Some(icon) = self.st.tray.get(*i) else { return };
                                 let pid = smooth_platform::tray::owner_pid(icon);
@@ -470,6 +491,16 @@ impl App {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
             }
+            Grab::Free(i, grip, start) => {
+                self.shown.held = None;
+                self.dirty |= topic::VIEW;
+                if button == Button::Left && (x - start).abs() >= 2.0 {
+                    let screen = &self.screens[n];
+                    let width = screen.ctx.w;
+                    let row = screen.bar_row().collect();
+                    self.set(|c| smooth_core::islands::drop_island(&mut c.bar, row, i, x - grip, width));
+                }
+            }
             Grab::Window => self.drop_window(),
             _ => {}
         }
@@ -494,7 +525,7 @@ impl App {
                     self.drop_app(n, &id);
                 }
             }
-            Grab::Island(..) => {
+            Grab::Island(..) | Grab::Free(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
             }
@@ -580,21 +611,46 @@ impl App {
             self.set(|c| c.bar.pins = Some(pins));
         }
     }
+    pub fn edit_bar(&mut self, on: bool) {
+        if matches!(self.grab, Grab::Free(..)) {
+            win::capture(None);
+            self.let_go();
+        }
+        self.show_focus(None);
+        self.close(!on);
+        self.hide_tip();
+        self.st.editing_bar = on.then(|| smooth_core::islands::Edit::begin(&self.st.cfg.bar));
+        for n in 0..self.screens.len() {
+            self.point(n, None);
+        }
+        self.dirty = topic::ALL;
+        self.aside();
+    }
+
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
-        self.shown.held = Some((i, x));
+        self.shown.held = Some((self.screens[n].m.id, i, x));
         self.dirty |= topic::VIEW;
-        // The first island to the right of the pointer comes after it.
-        let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
-        let mut order = self.st.cfg.bar.order.clone();
-        order.retain(|o| *o != i);
-        let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
-        order.insert(at, i);
-        if order != self.st.cfg.bar.order {
-            self.set(|c| c.bar.order = order);
+        // Only reorder the islands on this screen. A hidden or idle one keeps its slot.
+        let bar = &self.screens[n].bar;
+        let Some(from) = bar.iter().position(|b| b.0 == i) else { return };
+        let centres: Vec<_> = bar.iter().map(|b| b.1.rect.cx()).collect();
+        let to = smooth_core::layout::drop_index(&centres, from, x);
+        if from != to {
+            let mut moved: Vec<_> = bar.iter().map(|b| b.0).collect();
+            smooth_core::layout::move_item(&mut moved, from, to);
+            self.set(|c| {
+                let slots = c.bar.order.iter_mut().filter(|id| moved.contains(id));
+                for (slot, id) in slots.zip(&moved) {
+                    *slot = *id;
+                }
+            });
         }
     }
 
     fn wheel(&mut self, h: isize, delta: i32, x: i32, y: i32) {
+        if self.st.editing_bar.is_some() {
+            return;
+        }
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].point(x, y);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
@@ -729,7 +785,11 @@ impl App {
     fn key_down(&mut self, k: u16) {
         let k = VIRTUAL_KEY(k);
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
-        if self.shown.panel.is_none() && self.shown.menu.is_none() {
+        let editor = self.st.editing_bar.is_some() && self.shown.menu.is_none();
+        if editor && (k == VK_ESCAPE || k == VK_RETURN && self.focus.is_none()) {
+            return self.edit_bar(false);
+        }
+        if !editor && self.shown.panel.is_none() && self.shown.menu.is_none() {
             return;
         }
         let menu = self.shown.menu.is_some();
@@ -802,11 +862,17 @@ impl App {
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
         let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
-        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
+        let anchor = self.panel().and_then(|w| crate::overlay::grows_from(&self.st, w)).unwrap_or(Island::Pill);
+        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(anchor)).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
     pub fn front(&self) -> Option<(usize, Slot)> {
+        if self.st.editing_bar.is_some() && self.shown.menu.is_none() {
+            let monitor = self.here();
+            let n = self.screens.iter().position(|s| s.m.id == monitor && s.surface(Slot::Pop).is_some())?;
+            return Some((n, Slot::Pop));
+        }
         let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
@@ -1069,7 +1135,7 @@ impl App {
             _ => {
                 let c = unsafe { char::from_u32(MapVirtualKeyW(k.0 as u32, MAPVK_VK_TO_CHAR) & 0xffff) };
                 let Some(c) = c.filter(|c| c.is_alphanumeric() || *c == ' ') else { return };
-                self.st.drafts.entry(Field::Filter).or_default().insert(&c.to_lowercase().to_string());
+                self.st.drafts.entry(Field::Filter).or_default().insert(&c.to_lowercase().next().unwrap_or(c).to_string());
             }
         }
         self.filter_switcher();
@@ -1176,7 +1242,7 @@ impl App {
 }
 
 fn first_tray<'a>(mut spots: impl Iterator<Item = (Place, &'a Act)>) -> Option<Place> {
-    spots.find_map(|(p, a)| matches!(a, Act::Tray(_)).then_some(p))
+    spots.find_map(|(p, a)| matches!(a, Act::Tray(_) | Act::SmoothTray).then_some(p))
 }
 
 fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
@@ -1198,6 +1264,7 @@ mod tests {
     fn win_b_skips_controls_and_hidden_icons() {
         let controls = [(Place::Chrome(0), &Act::Wifi(true))];
         assert_eq!(first_tray(controls.into_iter()), None);
+        assert_eq!(first_tray([(Place::Chrome(1), &Act::SmoothTray)].into_iter()), Some(Place::Chrome(1)));
         let icons = [(Place::Chrome(1), &Act::Tray(3)), (Place::Chrome(2), &Act::Tray(6))];
         assert_eq!(first_tray(controls.into_iter().chain(icons)), Some(Place::Chrome(1)));
     }
