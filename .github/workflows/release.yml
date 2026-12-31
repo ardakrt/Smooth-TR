@@ -26,7 +26,7 @@ jobs:
       TAG: ${{ github.ref_name }}
       RUSTFLAGS: -Dwarnings
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verify tag, version, edition revision, and changelog match
         run: |
