@@ -21,6 +21,11 @@ fn note() -> PathBuf {
     data_dir().join("taskbar.txt")
 }
 
+fn is_explorer_path(path: &str) -> bool {
+    const SUFFIX: &str = "\\explorer.exe";
+    path.len() >= SUFFIX.len() && path.is_char_boundary(path.len() - SUFFIX.len()) && path[path.len() - SUFFIX.len()..].eq_ignore_ascii_case(SUFFIX)
+}
+
 /// Explorer's taskbars. The tray host of this app has the same class name and must not be touched.
 pub fn explorer_bars() -> Vec<HWND> {
     let mut out = vec![];
@@ -30,7 +35,7 @@ pub fn explorer_bars() -> Vec<HWND> {
             while let Ok(h) = FindWindowExW(None, after, class, None) {
                 let mut pid = 0;
                 GetWindowThreadProcessId(h, Some(&mut pid));
-                if pid != GetCurrentProcessId() && crate::util::process_path(pid).is_some_and(|p| p.to_lowercase().ends_with("\\explorer.exe")) {
+                if pid != GetCurrentProcessId() && crate::util::process_path(pid).is_some_and(|p| is_explorer_path(&p)) {
                     out.push(h);
                 }
                 after = Some(h);
@@ -258,5 +263,14 @@ mod tests {
         drop(tx);
         assert!(finish(Duration::from_secs(5)));
         assert_eq!(order.iter().collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn recognizes_explorer_paths_without_allocating() {
+        assert!(is_explorer_path(r"C:\Windows\explorer.exe"));
+        assert!(is_explorer_path(r"C:\WINDOWS\EXPLORER.EXE"));
+        assert!(!is_explorer_path(r"C:\Tools\myexplorer.exe"));
+        assert!(!is_explorer_path("explorer.exe"));
+        assert!(!is_explorer_path(""));
     }
 }

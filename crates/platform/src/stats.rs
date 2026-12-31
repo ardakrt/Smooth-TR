@@ -98,6 +98,7 @@ impl Sampler {
     /// The hungriest programs, processes of one program added together.
     pub fn top(&mut self, n: usize, by_memory: bool) -> Vec<Process> {
         let mut out: Vec<Process> = vec![];
+        let mut by_exe: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         let mut seen = std::collections::HashMap::new();
         let (_, total) = cpu_times();
         let dt = total.saturating_sub(self.process_total).max(1);
@@ -119,12 +120,12 @@ impl Sampler {
                     let cpu = self.per_process.get(&pid).map_or(0.0, |old| used.saturating_sub(*old) as f32 / dt as f32);
                     seen.insert(pid, used);
                     if !exe.is_empty() {
-                        match out.iter_mut().find(|o| o.exe == exe) {
-                            Some(o) => {
-                                o.cpu += cpu;
-                                o.memory += c.PrivateUsage as u64;
-                            }
-                            None => out.push(Process { exe, cpu, memory: c.PrivateUsage as u64 }),
+                        if let Some(&idx) = by_exe.get(&exe) {
+                            out[idx].cpu += cpu;
+                            out[idx].memory += c.PrivateUsage as u64;
+                        } else {
+                            by_exe.insert(exe.clone(), out.len());
+                            out.push(Process { exe, cpu, memory: c.PrivateUsage as u64 });
                         }
                     }
                 }

@@ -45,6 +45,24 @@ fn using(what: &str) -> Vec<String> {
     out
 }
 
+struct RegKey(HKEY);
+impl Drop for RegKey {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = RegCloseKey(self.0);
+        }
+    }
+}
+
+struct WinEvent(HANDLE);
+impl Drop for WinEvent {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
 /// Reports now and on every change; sleeps in between.
 pub fn watch(post: Post<InUse>) {
     crate::util::thread("privacy", move || unsafe {
@@ -52,10 +70,12 @@ pub fn watch(post: Post<InUse>) {
         if RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(STORE), None, KEY_NOTIFY | KEY_READ, &mut k).is_err() {
             return;
         }
+        let key = RegKey(k);
         let Ok(e) = CreateEventW(None, false, false, None) else { return };
+        let event = WinEvent(e);
         let mut last = InUse::default();
         loop {
-            if RegNotifyChangeKeyValue(k, true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, Some(e), true).is_err() {
+            if RegNotifyChangeKeyValue(key.0, true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, Some(event.0), true).is_err() {
                 return;
             }
             let now = InUse { microphone: using("microphone"), camera: using("webcam") };
@@ -63,7 +83,7 @@ pub fn watch(post: Post<InUse>) {
                 last = now.clone();
                 post(now);
             }
-            if WaitForSingleObject(e, INFINITE) != WAIT_OBJECT_0 {
+            if WaitForSingleObject(event.0, INFINITE) != WAIT_OBJECT_0 {
                 return;
             }
         }

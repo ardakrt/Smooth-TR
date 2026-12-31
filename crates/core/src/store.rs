@@ -48,13 +48,30 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("tmp");
+    let mut tmp_name = path.as_os_str().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp_name);
     let mut f = std::fs::File::create(&tmp)?;
     f.write_all(bytes)?;
     // Or a power cut could leave the new name with nothing behind it.
     f.sync_all()?;
     drop(f);
-    std::fs::rename(&tmp, path)
+    // Antivirus or Windows Search may hold a brief handle on the destination file.
+    for wait in [0u64, 15, 45, 90] {
+        if wait > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+        }
+        match std::fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && wait < 90 => continue,
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "failed to replace target file"))
 }
 
 /// A timer that outlives a restart of the program.

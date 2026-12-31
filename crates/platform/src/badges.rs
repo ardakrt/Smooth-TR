@@ -7,8 +7,14 @@ use windows::core::*;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+
+const BUTTON_CLASS: &str = "Taskbar.TaskListButtonAutomationPeer";
+const ACTIVE_POLL: Duration = Duration::from_millis(1500);
+const IDLE_POLL: Duration = Duration::from_millis(5000);
+const IDLE_AFTER_SECS: u32 = 60;
 
 struct Reader {
     client: IUIAutomation2,
@@ -22,10 +28,11 @@ impl Reader {
             let client: IUIAutomation2 = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
             client.SetConnectionTimeout(500)?;
             client.SetTransactionTimeout(500)?;
-            let condition = client.CreateTrueCondition()?;
+            // Filter by button class inside UIA so Explorer does not cache unrelated XAML elements.
+            let condition = client.CreatePropertyCondition(UIA_ClassNamePropertyId, &VARIANT::from(BUTTON_CLASS))?;
             let request = client.CreateCacheRequest()?;
             request.SetAutomationElementMode(AutomationElementMode_None)?;
-            for key in [UIA_ClassNamePropertyId, UIA_AutomationIdPropertyId, UIA_HelpTextPropertyId] {
+            for key in [UIA_AutomationIdPropertyId, UIA_HelpTextPropertyId] {
                 request.AddProperty(key)?;
             }
             Ok(Self { client, condition, request })
@@ -39,9 +46,6 @@ impl Reader {
             let all = root.FindAllBuildCache(TreeScope_Descendants, &self.condition, &self.request)?;
             for i in 0..all.Length()? {
                 let Ok(button) = all.GetElement(i) else { continue };
-                if button.CachedClassName().unwrap_or_default() != "Taskbar.TaskListButtonAutomationPeer" {
-                    continue;
-                }
                 let Ok(hint) = button.CachedHelpText() else { continue };
                 let Some(badge) = from_hint(&hint.to_string()) else { continue };
                 let id = button.CachedAutomationId()?.to_string();
@@ -52,6 +56,14 @@ impl Reader {
             }
         }
         Ok(())
+    }
+}
+
+fn poll_interval(disabled: bool, idle_secs: u32) -> Duration {
+    if disabled || idle_secs >= IDLE_AFTER_SECS {
+        IDLE_POLL
+    } else {
+        ACTIVE_POLL
     }
 }
 
@@ -72,7 +84,19 @@ pub fn watch(post: Post<Badges>) {
                 last = now.clone();
                 post(now);
             }
-            std::thread::sleep(Duration::from_millis(1500));
+            std::thread::sleep(poll_interval(disabled, util::idle_seconds()));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn backs_off_when_disabled_or_idle() {
+        assert_eq!(poll_interval(false, 0), ACTIVE_POLL);
+        assert_eq!(poll_interval(false, 59), ACTIVE_POLL);
+        assert_eq!(poll_interval(false, 60), IDLE_POLL);
+        assert_eq!(poll_interval(true, 0), IDLE_POLL);
+    }
 }
