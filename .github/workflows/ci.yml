@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configure Rust toolchain
         run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configure Rust toolchain
         run: rustup update stable --no-self-update && rustup default stable
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
