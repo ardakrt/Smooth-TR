@@ -3,20 +3,37 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
-## Unreleased
+## 0.5.0-tr.2
 
-### New
+### What's New / Yenilikler
 
-- Independent Smooth TR update channel pointing to `ardakrt/Smooth-TR` releases with `vX.Y.Z-tr.N` version comparison, prerelease filtering, SHA-256 verification, and safe manual release-page fallback for ZIP-only releases.
-- Usage profiles (`Work`, `Gaming`, `Minimal`) under Settings → Islands that switch bar layout and focus behavior without overwriting app pins, tray pins, calendars, weather, or AI accounts.
-- Portable JSON settings export and import (`--export-config`, `--import-config`, and Settings → Privacy → Backup settings) with validation and automatic `config.backup.toml` creation before import.
-- Privacy-sanitized local diagnostic report (`--diagnose` and Settings → About → Diagnostic report) for Windows 11 bug reports with automatic username and path redaction.
+- **Independent Smooth TR update channel:** Checks only `ardakrt/Smooth-TR` releases with `vX.Y.Z-tr.N` revision ordering, prerelease/draft filtering, SHA-256 verification, and safe manual release-page fallback for ZIP-only releases. / **Bağımsız Smooth TR güncelleme kanalı:** Yalnızca `ardakrt/Smooth-TR` sürümlerini `vX.Y.Z-tr.N` sürüm karşılaştırması, ön sürüm filtresi ve SHA-256 bütünlük doğrulamasıyla denetler.
+- **Usage profiles (`Work`, `Gaming`, `Minimal`):** Switch taskbar layout and focus defaults in one click under Settings → Islands without overwriting app pins, tray pins, calendars, weather, or AI accounts. / **Kullanım profilleri (`Çalışma`, `Oyun`, `Sade`):** Ayarlar → Adalar altından sabitli uygulamaları ve hesapları kaybetmeden tek tıkla düzen değiştirin.
+- **Portable JSON settings backup & restore:** Export and import validated settings via `--export-config` / `--import-config` or Settings → Privacy → Backup settings, with automatic `config.backup.toml` creation before overwrite. / **Taşınabilir JSON ayar yedekleme ve geri yükleme:** Doğrulanmış JSON dışa/içe aktarma ve üzerine yazmadan önce otomatik `config.backup.toml` yedeği.
+- **Privacy-sanitized local diagnostics:** Run `smooth.exe --diagnose` or click Settings → About → Diagnostic report → Copy to generate a bug-report summary with usernames, paths, and private feeds redacted. / **Kişisel verilerden arındırılmış yerel tanılama:** `--diagnose` veya Ayarlar → Hakkında üzerinden kullanıcı adları ve özel adresler maskelenmiş hata raporu özeti oluşturun.
 
-### Better
+### Improvements / İyileştirmeler
 
-- Explorer taskbar badge polling now filters directly by `Taskbar.TaskListButtonAutomationPeer` inside UI Automation and backs off while Windows badges are disabled or the desktop is idle.
-- Atomic file writes use per-target temporary names and bounded retries on Windows transient file locks.
-- Win32 registry, event, and process token handles are cleaned up reliably across all error paths.
+- Explorer taskbar badge polling now filters directly by `Taskbar.TaskListButtonAutomationPeer` in UI Automation and backs off when badges are disabled or the desktop is idle. / Görev çubuğu bildirim rozeti yoklaması UI Automation içinde sınıf filtresi kullanır ve rozetler kapalıyken veya masaüstü boştayken daha seyrek çalışır.
+- Atomic file writes use per-target `.tmp` filenames and bounded retries on transient Windows file locks. / Atomik dosya yazımları hedefe özgü geçici adlar ve Windows kilitlerine karşı sınırlı yeniden deneme kullanır.
+- Expanded regression test suite (219 passing tests), Windows CI with `cargo audit`, translation parity checks, and automated release packaging. / Genişletilmiş regresyon test paketi (219 geçen test), `cargo audit`, çeviri eşlik kontrolü ve otomatik sürüm paketleme.
+
+### Bug Fixes / Hata Düzeltmeleri
+
+- Fixed Win32 registry, event, and process token handle cleanup on error paths in `privacy.rs` and `wins.rs`. / `privacy.rs` ve `wins.rs` içinde hata yollarındaki Win32 handle temizliği düzeltildi.
+- Fixed translation key scanner false positives on `push_str("...")` calls. / Çeviri anahtarı tarayıcısındaki `push_str("...")` yanlış pozitifleri düzeltildi.
+
+### Installation / Kurulum
+
+- Download `Smooth-0.5.0-tr.2-Win11-x64.zip` (portable archive) or standalone `smooth.exe`. For a safe test beside the Windows taskbar, run `smooth.exe --try`. / Taşınabilir kullanım için `Smooth-0.5.0-tr.2-Win11-x64.zip` veya doğrudan `smooth.exe` dosyasını indirin. Windows görev çubuğunu gizlemeden denemek için `smooth.exe --try` çalıştırın.
+
+### Updating from v0.5.0-tr.1 / Önceki Sürümden Güncelleme
+
+- `v0.5.0-tr.1` checked upstream `fursonek/smooth` for updates. To upgrade from `v0.5.0-tr.1`, quit Smooth, download `v0.5.0-tr.2` manually from this page, and replace your `smooth.exe` — all settings in `%LOCALAPPDATA%\Smooth` are preserved automatically. Starting with `v0.5.0-tr.2`, in-app updates use `ardakrt/Smooth-TR` directly. / `v0.5.0-tr.1` güncellemeleri upstream depodan denetlediği için bu sürüme geçerken Smooth’u kapatıp `v0.5.0-tr.2` dosyasını manuel indirin; `%LOCALAPPDATA%\Smooth` içindeki ayarlarınız korunur. `v0.5.0-tr.2` itibarıyla uygulama içi güncellemeler doğrudan `ardakrt/Smooth-TR` kanalını kullanır.
+
+### Checksum Verification / Dosya Doğrulama
+
+- Verify downloads against `SHA256SUMS.txt` in PowerShell: `Get-FileHash smooth.exe -Algorithm SHA256` and `Get-FileHash Smooth-0.5.0-tr.2-Win11-x64.zip -Algorithm SHA256`. / İndirilen dosyaları PowerShell ile doğrulayın: `Get-FileHash smooth.exe -Algorithm SHA256` ve `Get-FileHash Smooth-0.5.0-tr.2-Win11-x64.zip -Algorithm SHA256`.
 
 ## 0.5.0-tr.1
 

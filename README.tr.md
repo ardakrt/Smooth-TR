@@ -71,7 +71,7 @@ Smooth TR, Windows 11 görev çubuğunu kendi iş akışına göre özelleştirm
 Karşılaştırma **31 Aralık 2026** tarihinde aşağıdaki sürümler incelenerek doğrulanmıştır:
 - **Temel alınan upstream commit:** [`fursonek/smooth@54532c4`](https://github.com/fursonek/smooth/commit/54532c464760170e32c128003fa35e560bff170e) (`v0.5.0` sonrası)
 - **Güncel kararlı upstream sürümü:** [`fursonek/smooth v0.7.1`](https://github.com/fursonek/smooth/releases/tag/v0.7.1)
-- **Smooth TR:** `v0.5.0-tr.1` + mevcut geliştirme dalı
+- **Smooth TR:** `v0.5.0-tr.2`
 
 | Özellik | Upstream `v0.5.0` (`54532c4`) | Upstream `v0.7.1` | Smooth TR |
 | --- | --- | --- | --- |
@@ -176,6 +176,7 @@ Smooth TR güncellemeleri **yalnızca** [`ardakrt/Smooth-TR/releases`](https://g
 - **Güvenli manuel ZIP akışı:** Sürüm yalnızca ZIP arşivi olarak yayımlandıysa Smooth yenilikleri gösterir ve güvenli indirme için doğrulanmış GitHub sürüm sayfasını açar.
 - **Güncelleme denetimini kapatma:** **Ayarlar → Hakkında → Yeni sürümleri denetle** seçeneğini dilediğiniz zaman kapatabilirsiniz. Çevrimdışı ortamda sessiz ve sorunsuz çalışır.
 - **Ayarlarınız korunur:** Ayar ve veri dosyaları `%LOCALAPPDATA%\Smooth` altında ayrı tutulduğu için güncelleme veya geri alma sırasında kaybolmaz.
+- **`v0.5.0-tr.1` sürümünden geçiş:** `v0.5.0-tr.1` upstream `fursonek/smooth` kanalına bağlı olduğu için Smooth’u kapatıp [Smooth TR Sürümler](https://github.com/ardakrt/Smooth-TR/releases/latest) sayfasından `v0.5.0-tr.2` sürümünü manuel indirin ve `smooth.exe` dosyasını değiştirin. `%LOCALAPPDATA%\Smooth` altındaki ayarlarınız korunur.
 
 ---
 

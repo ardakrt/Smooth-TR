@@ -9,8 +9,8 @@ pub const REPO: &str = "ardakrt/Smooth-TR";
 pub const UPSTREAM_REPO: &str = "fursonek/smooth";
 /// Upstream base commit this edition currently tracks.
 pub const UPSTREAM_BASE: &str = "54532c4";
-/// Smooth TR community revision on top of `CARGO_PKG_VERSION` (`0.5.0` -> `0.5.0-tr.1`).
-pub const EDITION_REVISION: u32 = 1;
+/// Smooth TR community revision on top of `CARGO_PKG_VERSION` (`0.5.0` -> `0.5.0-tr.2`).
+pub const EDITION_REVISION: u32 = 2;
 /// Standalone executable asset name for verified in-place updates on this architecture.
 pub const FILE: &str = if cfg!(target_arch = "aarch64") { "smooth-arm64.exe" } else { "smooth.exe" };
 /// Checksum manifest filename published alongside release artifacts.
@@ -330,6 +330,7 @@ mod tests {
         }
         assert_eq!(Version::own(), Version::new(0, 5, 0, EDITION_REVISION));
         assert_eq!(Version::own().to_string(), format!("{}-tr.{EDITION_REVISION}", env!("CARGO_PKG_VERSION")));
+        assert!(v("v0.5.0-tr.1") < Some(Version::own()));
     }
 
     #[test]

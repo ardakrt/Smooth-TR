@@ -71,7 +71,7 @@ Smooth TR started as a daily-driver Windows 11 desktop shell focused on Turkish-
 Comparison verified on **December 31, 2026** against:
 - **Base upstream commit:** [`fursonek/smooth@54532c4`](https://github.com/fursonek/smooth/commit/54532c464760170e32c128003fa35e560bff170e) (post-`v0.5.0`)
 - **Latest upstream stable:** [`fursonek/smooth v0.7.1`](https://github.com/fursonek/smooth/releases/tag/v0.7.1)
-- **Smooth TR:** `v0.5.0-tr.1` + current development branch
+- **Smooth TR:** `v0.5.0-tr.2`
 
 | Capability | Upstream `v0.5.0` (base `54532c4`) | Upstream `v0.7.1` | Smooth TR |
 | --- | --- | --- | --- |
@@ -176,6 +176,7 @@ Smooth TR checks **only** [`ardakrt/Smooth-TR/releases`](https://github.com/arda
 - **Safe manual ZIP fallback:** When a release is distributed only as a ZIP archive, Smooth displays the release notes and opens the verified GitHub release page so you can download and verify it manually.
 - **Disable update checks:** Turn off **Settings → About → Look for new versions** at any time. Smooth operates cleanly offline without errors or nag popups.
 - **User settings preserved:** Configuration and user data stay in `%LOCALAPPDATA%\Smooth` and are never overwritten during updates or rollbacks.
+- **Upgrading from `v0.5.0-tr.1`:** Because `v0.5.0-tr.1` pointed to upstream `fursonek/smooth`, quit Smooth, download `v0.5.0-tr.2` manually from [Smooth TR Releases](https://github.com/ardakrt/Smooth-TR/releases/latest), and replace `smooth.exe`. Your settings in `%LOCALAPPDATA%\Smooth` remain intact.
 
 ---
 
