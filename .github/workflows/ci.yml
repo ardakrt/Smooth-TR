@@ -20,7 +20,7 @@ jobs:
     name: Format, Clippy & Tests (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure Rust toolchain
         run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
       - uses: actions/cache@v4
@@ -44,7 +44,7 @@ jobs:
     name: Release Build Verification (Windows x64)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure Rust toolchain
         run: rustup update stable --no-self-update && rustup default stable
       - uses: actions/cache@v4
@@ -72,7 +72,7 @@ jobs:
     name: Dependency Audit, i18n & Markdown Links
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:
