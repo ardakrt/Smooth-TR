@@ -225,6 +225,9 @@ pub enum Act {
     /// Ask for a new version now.
     LookForUpdate,
     Update,
+    ApplyProfile(smooth_core::profiles::ProfilePreset),
+    CopyDiagnostics,
+    ExportConfig,
     ColorPicker,
     Quit,
     RestartExplorer,

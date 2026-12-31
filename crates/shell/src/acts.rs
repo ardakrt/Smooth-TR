@@ -398,6 +398,22 @@ impl App {
                     crate::update::fetch(&self.link, r, self.run.trial);
                 }
             }
+            Act::ApplyProfile(preset) => self.set(|c| preset.apply(c)),
+            Act::CopyDiagnostics => {
+                let report = crate::collect_diagnostics(&self.st.cfg);
+                if self.copy(&report) {
+                    self.say(tr("Diagnostic report copied"), "");
+                }
+            }
+            Act::ExportConfig => {
+                let dir = util::data_dir().join("backups");
+                let name = format!("smooth-settings-{}.json", self.st.today().key());
+                let dest = dir.join(&name);
+                match smooth_core::profiles::export_to_file(&self.st.cfg, &dest) {
+                    Ok(()) => self.say(tr("Settings exported"), &name),
+                    Err(e) => self.say(tr("That did not work"), &e),
+                }
+            }
             Act::ColorPicker => {
                 self.close(false);
                 crate::pick::colour(&self.link);

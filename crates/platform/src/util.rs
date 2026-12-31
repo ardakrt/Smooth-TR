@@ -104,6 +104,31 @@ pub fn reg_text(root: HKEY, path: &str, name: &str) -> Option<String> {
 pub fn win11() -> bool {
     reg_text(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber").and_then(|s| s.parse::<u32>().ok()).is_some_and(|b| b >= 22000)
 }
+/// Human-readable Windows version string from the registry (e.g. `Windows 11 24H2 (Build 26100.3194)`).
+pub fn windows_version() -> String {
+    const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let build = reg_text(HKEY_LOCAL_MACHINE, KEY, "CurrentBuildNumber").unwrap_or_default();
+    let display = reg_text(HKEY_LOCAL_MACHINE, KEY, "DisplayVersion").unwrap_or_default();
+    let ubr = reg_u32(HKEY_LOCAL_MACHINE, KEY, "UBR");
+    let build_num = build.parse::<u32>().unwrap_or(0);
+    let os = if build_num >= 22000 {
+        "Windows 11"
+    } else if build_num > 0 {
+        "Windows 10"
+    } else {
+        "Windows"
+    };
+    let full_build = match (build.is_empty(), ubr) {
+        (false, Some(u)) => format!("{build}.{u}"),
+        (false, None) => build,
+        (true, _) => "unknown".into(),
+    };
+    if display.is_empty() {
+        format!("{os} (Build {full_build})")
+    } else {
+        format!("{os} {display} (Build {full_build})")
+    }
+}
 pub fn reg_set_text(root: HKEY, path: &str, name: &str, value: &str) -> Result<()> {
     let v: Vec<u16> = value.encode_utf16().chain([0]).collect();
     unsafe { RegSetKeyValueW(root, &HSTRING::from(path), &HSTRING::from(name), REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2).ok() }

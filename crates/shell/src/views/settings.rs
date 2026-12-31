@@ -457,6 +457,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
+            l.button(tr("Backup settings"), tr("Saves a portable JSON copy of your settings"), tr("Export JSON"), Act::ExportConfig);
         }
         Page::About => {
             l.section(smooth_core::APP);
@@ -471,7 +472,8 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
-            l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+            l.toggle(tr("Look for new versions"), tr("Smooth TR community channel (ardakrt/Smooth-TR)"), cfg.general.updates, |c| c.general.updates ^= true);
+            l.button(tr("Diagnostic report"), tr("Copies a privacy-safe system summary for bug reports"), tr("Copy"), Act::CopyDiagnostics);
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
@@ -575,6 +577,14 @@ fn islands(l: &mut List) {
     if !l.dry {
         for (r, (label, action)) in buttons.into_iter().zip([(tr("Apps on the left"), Bar::apps_left as fn(&mut Bar)), (tr("Minimal"), Bar::minimal), (tr("Reset layout"), Bar::reset_layout)]) {
             l.ui.button(r, None, label, Kind::Normal, Act::Set(Rc::new(move |cfg| action(&mut cfg.bar))));
+        }
+    }
+    l.section(tr("Usage profiles"));
+    let profiles = l.a.cut_top(44.0).inset(0.0, 4.0).columns(3, 8.0);
+    if !l.dry {
+        use smooth_core::profiles::ProfilePreset;
+        for (r, (label, preset)) in profiles.into_iter().zip([(tr("Work"), ProfilePreset::Work), (tr("Gaming"), ProfilePreset::Gaming), (tr("Minimal"), ProfilePreset::Minimal)]) {
+            l.ui.button(r, None, label, Kind::Normal, Act::ApplyProfile(preset));
         }
     }
     start_in_apps(l);

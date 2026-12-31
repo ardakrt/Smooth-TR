@@ -267,7 +267,21 @@ mod tests {
                     walk(&f.path(), out);
                 } else if f.path().extension().is_some_and(|e| e == "rs") {
                     let s = std::fs::read_to_string(f.path()).unwrap();
-                    out.extend(s.split("tr(\"").skip(1).filter_map(|t| Some(t[..t.find("\")")?].to_string())));
+                    let mut rest = s.as_str();
+                    let mut offset = 0usize;
+                    while let Some(pos) = rest.find("tr(\"") {
+                        let abs = offset + pos;
+                        let prev = s[..abs].chars().next_back();
+                        let is_call = prev.is_none_or(|c| !c.is_alphanumeric() && c != '_');
+                        let after = &rest[pos + 4..];
+                        if is_call {
+                            if let Some(end) = after.find("\")") {
+                                out.push(after[..end].to_string());
+                            }
+                        }
+                        offset = abs + 4;
+                        rest = after;
+                    }
                 }
             }
         }
