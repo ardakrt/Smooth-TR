@@ -1,50 +1,48 @@
-# Changing Smooth
+# Contributing to Smooth TR / Smooth TR’ye Katkıda Bulunma
 
-Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
+Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and explains the architecture rules that must hold. For upstream synchronization guidelines, see [docs/UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md).
 
-## Building
+Önce [docs/DESIGN.md](docs/DESIGN.md) belgesini okuyun; mimari kuralları kısa ve net biçimde açıklar. Upstream senkronizasyon süreci için [docs/UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md) dosyasına bakın.
 
-[Rust](https://rustup.rs) and the Visual Studio C++ build tools are all that is needed.
+## Building / Derleme
 
-```
-cargo build -p smooth-shell --profile fast     builds in seconds, runs like the release
-target\fast\smooth.exe --try                   beside your taskbar, no keys taken
-```
+[Rust](https://rustup.rs) (1.90+, MSVC toolchain) and the Visual Studio C++ Build Tools (with Windows 11 SDK) are required on Windows.
 
-Please use `--try` while working. If you do hide the taskbar and something goes wrong, `smooth --restore` brings it back.
-
-## Before you send a change
-
-```
-cargo fmt --all
-cargo clippy --workspace --all-targets
-cargo test --workspace
+```powershell
+cargo build -p smooth-shell --profile fast     # builds in seconds, runs like release
+target\fast\smooth.exe --try                   # beside your Windows taskbar, no keys taken
 ```
 
-- Logic belongs in `core`, with a test. A bug that can be tested gets a test that failed before the fix.
-- A change to a view comes with a picture: `smooth --render home out.png`, dark and light, and once with `pl`, since Polish texts are longer.
-- Nothing may run while nothing happens. After a change to timers or animations, look at the processor time of an idle copy.
-- Anything near the taskbar must survive `taskkill /F` at any moment.
-- `unsafe` stays in `platform`, `compose` and the few window files of `shell`, close to the call that needs it.
-- Texts of the interface go through `tr("…")`. English is the key; Polish and Turkish are in `crates/core/src/pl.txt` and `crates/core/src/tr.txt`, one line each.
-  Keep the same keys and placeholders in both. Use `pl` or `tr` with `--render` to check them.
-- New dependencies need a reason. There are few on purpose.
+Always use `--try` (and optionally a separate `$env:SMOOTH_HOME`) while developing. If the Windows taskbar stays hidden after a crash or experiment, run `smooth.exe --restore` to bring it back immediately.
 
-## Making a release
+## Before You Send a Pull Request / PR Göndermeden Önce
 
-1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
-   Use headings, lists and plain sentences; the program shows nothing else.
-2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
-3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
+```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked
+cargo test --workspace --locked
+```
 
-[The workflow](.github/workflows/release.yml) compares the three, tests, builds and publishes. Every copy of Smooth offers the new version within six hours,
-so try the build before the tag. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
+- **Pure logic lives in `crates/core` with tests.** Every bug fix that can be unit-tested should include a regression test that fails without the fix.
+- **Visual changes include renders:** run `smooth.exe --render <view> out.png` in dark and light mode, and verify `tr` (and `pl`) to ensure longer labels fit cleanly.
+- **Zero idle wakeups:** nothing should poll needlessly while the desktop is idle. Check idle CPU usage after changing timers, hooks, or animations.
+- **Taskbar recoverability:** anything touching the Windows taskbar must survive `taskkill /F` at any moment.
+- **Scoped `unsafe`:** keep `unsafe` inside `platform`, `compose`, and the narrow window-handling files of `shell`.
+- **Translations:** interface strings go through `tr("…")`. English is the key; Turkish (`crates/core/src/tr.txt`) and Polish (`crates/core/src/pl.txt`) must keep identical keys, non-empty values, and matching `{}` placeholders.
+- **Minimal dependencies:** do not add crates without a strong, justified reason.
+- **Respect upstream boundaries:** keep Smooth-TR-only features isolated and preserve upstream copyright/license notices. Broadly useful fixes should also be considered for upstream [`fursonek/smooth`](https://github.com/fursonek/smooth).
 
-## Reporting a problem
+## Release Process (Maintainers) / Sürüm Süreci
 
-Say which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`. If Smooth ended by itself,
-add `%LOCALAPPDATA%\Smooth\crash.txt`.
+1. Add a `## x.y.z-tr.n` section at the top of [CHANGELOG.md](CHANGELOG.md).
+2. Ensure `version = "x.y.z"` in [Cargo.toml](Cargo.toml) and `pub const EDITION_REVISION: u32 = n;` in [crates/core/src/release.rs](crates/core/src/release.rs) agree, then run `cargo check --locked` (or update `Cargo.lock` if `Cargo.toml` changed).
+3. Verify `cargo fmt`, `cargo clippy`, `cargo test`, and `cargo build --release --locked -p smooth-shell` locally on Windows 11.
+4. Push a signed/verified tag `vx.y.z-tr.n`. [`.github/workflows/release.yml`](.github/workflows/release.yml) verifies tag/version/changelog alignment, runs all checks, builds `smooth.exe`, packages the portable ZIP, generates `SHA256SUMS.txt`, and creates the GitHub Release.
 
-## Licence
+## Reporting a Problem / Hata Bildirimi
 
-Contributions to `motion`, `shapes` and `compose` are under MIT or Apache-2.0, at the choice of whoever uses them; everything else is under GPL-3.0.
+Use the [Bug Report template](.github/ISSUE_TEMPLATE/bug_report.yml) and include `winver`, `smooth.exe --version`, monitor resolution/DPI scaling, whether it reproduces under `--try`, and the privacy-sanitized output of `smooth.exe --diagnose`.
+
+## Licence / Lisans
+
+Contributions to `motion`, `shapes`, and `compose` are dual-licensed under `MIT OR Apache-2.0`; everything else in Smooth TR is licensed under `GPL-3.0-only` (matching upstream `fursonek/smooth`).

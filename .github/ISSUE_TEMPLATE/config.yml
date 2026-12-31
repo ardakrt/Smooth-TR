@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Upstream Smooth Project (fursonek/smooth)
+    url: https://github.com/fursonek/smooth
+    about: Official upstream repository for Smooth releases and upstream issues / Resmî Smooth deposu
+  - name: Security Vulnerability Reporting / Güvenlik Açığı Bildirimi
+    url: https://github.com/ardakrt/Smooth-TR/security/advisories/new
+    about: Report security issues privately instead of opening a public issue / Güvenlik açıklarını gizli olarak bildirin

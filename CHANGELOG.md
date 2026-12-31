@@ -3,6 +3,33 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Unreleased
+
+### New
+
+- Independent Smooth TR update channel pointing to `ardakrt/Smooth-TR` releases with `vX.Y.Z-tr.N` version comparison, prerelease filtering, SHA-256 verification, and safe manual release-page fallback for ZIP-only releases.
+- Usage profiles (`Work`, `Gaming`, `Minimal`) under Settings → Islands that switch bar layout and focus behavior without overwriting app pins, tray pins, calendars, weather, or AI accounts.
+- Portable JSON settings export and import (`--export-config`, `--import-config`, and Settings → Privacy → Backup settings) with validation and automatic `config.backup.toml` creation before import.
+- Privacy-sanitized local diagnostic report (`--diagnose` and Settings → About → Diagnostic report) for Windows 11 bug reports with automatic username and path redaction.
+
+### Better
+
+- Explorer taskbar badge polling now filters directly by `Taskbar.TaskListButtonAutomationPeer` inside UI Automation and backs off while Windows badges are disabled or the desktop is idle.
+- Atomic file writes use per-target temporary names and bounded retries on Windows transient file locks.
+- Win32 registry, event, and process token handles are cleaned up reliably across all error paths.
+
+## 0.5.0-tr.1
+
+Smooth TR community edition based on upstream [`fursonek/smooth`](https://github.com/fursonek/smooth) commit `54532c4` (post-`v0.5.0`).
+
+### New
+
+- Full Turkish (`tr`) interface localization, date/time/percentage formatting, natural-language Turkish quick-add parsing, and Turkish accent-blind search normalization.
+- Interactive island Drag Mode with snap guides (`Centre bar`, `Symmetry`, `Equal gaps`, `Snapping`, `Cancel`/`Done`), alignment presets (`Left`, `Centre`, `Right`, `Split`, `Apps on the left`, `Minimal`), `Open Start in Apps`, and `Show greeting` toggle.
+- Taskbar notification badges mirrored from Explorer’s Windows taskbar buttons.
+- Quick auto-hide toggle that remembers your previous auto-hide mode (`Covered` or `Always`).
+- Dedicated Smooth system tray icon for quick access to Settings, Bar, Islands, and clean exit.
+
 ## 0.5.0
 
 ### New

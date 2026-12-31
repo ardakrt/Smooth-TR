@@ -1,0 +1,114 @@
+name: Bug Report / Hata Bildirimi
+description: Report a bug or unexpected behavior in Smooth TR / Smooth TR'deki bir hatayı veya beklenmeyen davranışı bildirin
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue. Please fill out the details below so we can reproduce it.
+        You can run `smooth.exe --diagnose` (or use **Settings → About → Diagnostic report**) to generate a privacy-sanitized system summary.
+
+        Hata bildirdiğiniz için teşekkürler. Sorunu tekrarlayabilmemiz için aşağıdaki alanları doldurun.
+        Kişisel verilerden arındırılmış sistem özeti için `smooth.exe --diagnose` komutunu veya **Ayarlar → Hakkında → Tanılama raporu** seçeneğini kullanabilirsiniz.
+
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows Version / Windows Sürümü
+      description: Run `winver` and paste the version and OS build / `winver` çıktısındaki sürüm ve derleme numarasını yazın
+      placeholder: "Windows 11 24H2 (Build 26100.xxxx)"
+    validations:
+      required: true
+
+  - type: input
+    id: smooth_version
+    attributes:
+      label: Smooth-TR Version / Smooth-TR Sürümü
+      description: Output of `smooth.exe --version` or Settings → About / `smooth.exe --version` çıktısı veya Ayarlar → Hakkında
+      placeholder: "Smooth 0.5.0-tr.1"
+    validations:
+      required: true
+
+  - type: input
+    id: resolution
+    attributes:
+      label: Screen Resolution / Ekran Çözünürlüğü
+      description: Resolution of your primary (and secondary) displays / Ana (ve varsa diğer) ekran çözünürlüğü
+      placeholder: "1920x1080 (primary), 2560x1440 (secondary)"
+    validations:
+      required: true
+
+  - type: input
+    id: dpi_scaling
+    attributes:
+      label: DPI Scaling / DPI Ölçeklendirme
+      description: Windows display scaling percentage per screen / Windows ekran ölçeklendirme oranı
+      placeholder: "100% / 125% / 150%"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: multi_monitor
+    attributes:
+      label: Multi-Monitor Setup / Çoklu Monitör Kullanımı
+      description: How many displays are connected? / Kaç monitör kullanıyorsunuz?
+      options:
+        - Single monitor / Tek monitör
+        - Dual monitors (same DPI) / Çift monitör (aynı DPI)
+        - Dual monitors (mixed DPI) / Çift monitör (farklı DPI)
+        - Three or more monitors / Üç veya daha fazla monitör
+    validations:
+      required: true
+
+  - type: dropdown
+    id: trial_mode
+    attributes:
+      label: Does it also happen in Safe Trial Mode (`--try`)? / Güvenli Deneme Modunda (`--try`) da oluyor mu?
+      options:
+        - Yes / Evet
+        - No / Hayır
+        - Not tested / Denenmedi
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce / Hatanın Tekrarlanma Adımları
+      description: Clear step-by-step instructions / Hatayı oluşturan adımları sırasıyla yazın
+      placeholder: |
+        1. Open Smooth TR...
+        2. Click on...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior / Beklenen Davranış
+      description: What should have happened? / Ne olmasını bekliyordunuz?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior / Gerçekleşen Davranış
+      description: What actually happened? / Gerçekte ne oldu?
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Screenshots & Sanitized Diagnostics / Ekran Görüntüsü ve Kişisel Verilerden Arındırılmış Log (Optional / İsteğe Bağlı)
+      description: |
+        Paste output from `smooth.exe --diagnose`, sanitized `%LOCALAPPDATA%\Smooth\crash.txt`, or drag-and-drop screenshots here.
+        Remove any personal file paths, usernames, or private URLs before submitting.
+
+        `smooth.exe --diagnose` çıktısını, kişisel verilerden temizlenmiş `%LOCALAPPDATA%\Smooth\crash.txt` içeriğini veya ekran görüntülerini buraya ekleyebilirsiniz.
+      render: markdown
+    validations:
+      required: false

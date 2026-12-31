@@ -1,0 +1,46 @@
+name: Feature Request / Özellik İsteği
+description: Suggest an improvement or new capability for Smooth TR / Smooth TR için yeni bir özellik veya iyileştirme önerin
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Smooth TR focuses on a low-overhead, local-first Windows 11 desktop experience with zero telemetry.
+        Smooth TR düşük kaynak tüketimli, tamamen yerel çalışan ve telemetrisiz bir Windows 11 deneyimine odaklanır.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation / Çözülen Sorun veya İhtiyaç
+      description: What daily workflow problem does this solve? / Günlük kullanımda hangi sorunu çözüyor?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution / Önerilen Çözüm
+      description: How should it work from a user's perspective? / Kullanıcı açısından nasıl çalışmalı?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: upstream_scope
+    attributes:
+      label: Scope / Kapsam
+      description: Is this specific to Smooth TR or also relevant to upstream fursonek/smooth? / Bu özellik Smooth TR'ye mi özgü yoksa upstream fursonek/smooth için de uygun mu?
+      options:
+        - Smooth-TR specific (Turkish UX, layout editor, profiles, diagnostics)
+        - General Smooth feature (potentially upstreamable)
+        - Not sure / Emin değilim
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered / Değerlendirilen Alternatifler (Optional / İsteğe Bağlı)
+      description: Any workarounds or alternative designs you considered?
+    validations:
+      required: false
