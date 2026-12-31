@@ -1,0 +1,118 @@
+name: release
+on:
+  push:
+    tags:
+      - "v*-tr.*"
+
+# Least-privilege default; write permission is granted only to the publish step's job.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build & Publish Smooth TR (Windows x64)
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      RUSTFLAGS: -Dwarnings
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify tag, version, edition revision, and changelog match
+        run: |
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-tr\.([1-9][0-9]*)$ ]]; then
+            echo "Invalid Smooth-TR release tag: $TAG (expected vX.Y.Z-tr.N)" >&2
+            exit 1
+          fi
+          base="${BASH_REMATCH[1]}"
+          rev="${BASH_REMATCH[2]}"
+          full="${base}-tr.${rev}"
+
+          grep -qx "version = \"$base\"" Cargo.toml
+          grep -qx "pub const EDITION_REVISION: u32 = ${rev};" crates/core/src/release.rs
+
+          awk -v v="$full" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+
+          echo "BASE_VERSION=$base" >> "$GITHUB_ENV"
+          echo "TR_REV=$rev" >> "$GITHUB_ENV"
+          echo "FULL_VERSION=$full" >> "$GITHUB_ENV"
+
+      - name: Configure Rust toolchain
+        run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-tag-release-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-tag-release-
+
+      - name: Verify formatting, lints, and tests
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked
+          cargo test --workspace --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked -p smooth-shell
+
+      - name: Verify reported version string
+        run: |
+          actual="$(target/release/smooth.exe --version | tr -d '\r')"
+          expected="Smooth ${FULL_VERSION}"
+          echo "Actual:   $actual"
+          echo "Expected: $expected"
+          test "$actual" = "$expected"
+
+      - name: Package ZIP archive and SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = "dist"
+          $stage = Join-Path $dist "stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          Copy-Item "target\release\smooth.exe" (Join-Path $dist "smooth.exe")
+          Copy-Item "target\release\smooth.exe" (Join-Path $stage "smooth.exe")
+          Copy-Item "LICENSE" (Join-Path $stage "LICENSE")
+          Copy-Item "README.md" (Join-Path $stage "README.md")
+          Copy-Item "README.tr.md" (Join-Path $stage "README.tr.md")
+          Copy-Item "CHANGELOG.md" (Join-Path $stage "CHANGELOG.md")
+
+          $zipName = "Smooth-$env:FULL_VERSION-Win11-x64.zip"
+          $zipPath = Join-Path $dist $zipName
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zipPath -Force
+
+          $exeHash = (Get-FileHash (Join-Path $dist "smooth.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
+          $zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sums = @(
+            "$exeHash  smooth.exe",
+            "$zipHash  $zipName"
+          ) -join "`n"
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $dist) "SHA256SUMS.txt"), "$sums`n")
+          "ZIP_PATH=$zipPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Publish GitHub Release
+        run: |
+          gh release create "$TAG" \
+            dist/smooth.exe \
+            "$ZIP_PATH" \
+            dist/SHA256SUMS.txt \
+            --verify-tag \
+            --title "Smooth TR ${FULL_VERSION} · Windows 11 x64" \
+            --notes-file notes.md

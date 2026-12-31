@@ -13,32 +13,128 @@ concurrency:
 
 env:
   RUSTFLAGS: -Dwarnings
+  CARGO_TERM_COLOR: always
 
 jobs:
   check:
+    name: Format, Clippy & Tests (Windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+      - name: Configure Rust toolchain
+        run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
       - uses: actions/cache@v4
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
             target
-          key: check-${{ hashFiles('Cargo.lock') }}
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked --keep-going
-      - run: cargo test --workspace --locked
+          key: ${{ runner.os }}-check-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-check-
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --locked --keep-going
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
 
   release:
+    name: Release Build Verification (Windows x64)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell
-      - run: target\release\smooth.exe --version
+      - name: Configure Rust toolchain
+        run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-release-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-
+      - name: Build release binary
+        run: cargo build --release --locked -p smooth-shell
+      - name: Verify CLI smoke checks
+        run: |
+          target\release\smooth.exe --version
+          target\release\smooth.exe --help
       - uses: actions/upload-artifact@v4
         with:
           name: smooth-x64
           path: target/release/smooth.exe
+
+  audit-and-docs:
+    name: Dependency Audit, i18n & Markdown Links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Audit Cargo.lock advisories
+        run: cargo audit
+      - name: Validate Turkish & Polish translation tables
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+
+          def load(path):
+              entries = {}
+              lines = pathlib.Path(path).read_text(encoding="utf-8").splitlines()
+              for idx, line in enumerate(lines, 1):
+                  if " = " not in line:
+                      sys.exit(f"{path}:{idx}: missing ' = ' separator")
+                  k, v = line.split(" = ", 1)
+                  if not k or not v.strip():
+                      sys.exit(f"{path}:{idx}: empty key or value")
+                  if k in entries:
+                      sys.exit(f"{path}:{idx}: duplicate key {k!r}")
+                  if k.count("{}") != v.count("{}"):
+                      sys.exit(f"{path}:{idx}: placeholder mismatch for {k!r}")
+                  entries[k] = v
+              return entries
+
+          tr = load("crates/core/src/tr.txt")
+          pl = load("crates/core/src/pl.txt")
+          missing_tr = sorted(set(pl) - set(tr))
+          missing_pl = sorted(set(tr) - set(pl))
+          if missing_tr or missing_pl:
+              sys.exit(f"Key mismatch: missing_tr={missing_tr}, missing_pl={missing_pl}")
+          print(f"Verified {len(tr)} Turkish and Polish translation keys with placeholder parity.")
+          PY
+      - name: Validate local Markdown links and images
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          root = pathlib.Path(".")
+          md_files = sorted(
+              p for p in root.rglob("*.md")
+              if ".git" not in p.parts and "target" not in p.parts
+          )
+          link_re = re.compile(r'!?\[[^\]]*\]\(([^)]+)\)|<(?:img|a)\s+[^>]*(?:src|href)="([^"]+)"')
+          errors = []
+          for md in md_files:
+              text = md.read_text(encoding="utf-8")
+              # Strip fenced code blocks to avoid false positives.
+              text = re.sub(r"```[\s\S]*?```", "", text)
+              for m in link_re.finditer(text):
+                  raw = (m.group(1) or m.group(2) or "").strip()
+                  if not raw or raw.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  target = raw.split("#", 1)[0].split("?", 1)[0]
+                  if not target:
+                      continue
+                  resolved = (md.parent / target).resolve()
+                  if not resolved.exists():
+                      errors.append(f"{md}: broken local target -> {raw}")
+          if errors:
+              sys.exit("\n".join(errors))
+          print(f"Checked local links across {len(md_files)} Markdown files: 0 broken links.")
+          PY
