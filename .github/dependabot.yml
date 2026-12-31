@@ -18,6 +18,8 @@ updates:
       - "dependencies"
       - "rust"
     ignore:
-      # Upstream pins windows & windows-core to 0.62.2 intentionally; migrate explicitly, not via automated PR.
+      # Upstream pins the Windows crate family to the 0.62.2 Win32 surface; migrate explicitly in one go.
       - dependency-name: "windows"
       - dependency-name: "windows-core"
+      - dependency-name: "windows-numerics"
+      - dependency-name: "windows-collections"

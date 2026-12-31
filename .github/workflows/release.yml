@@ -30,6 +30,7 @@ jobs:
 
       - name: Verify tag, version, edition revision, and changelog match
         run: |
+          set -euo pipefail
           if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-tr\.([1-9][0-9]*)$ ]]; then
             echo "Invalid Smooth-TR release tag: $TAG (expected vX.Y.Z-tr.N)" >&2
             exit 1
@@ -38,10 +39,15 @@ jobs:
           rev="${BASH_REMATCH[2]}"
           full="${base}-tr.${rev}"
 
-          grep -qx "version = \"$base\"" Cargo.toml
-          grep -qx "pub const EDITION_REVISION: u32 = ${rev};" crates/core/src/release.rs
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite." >&2
+            exit 1
+          fi
 
-          awk -v v="$full" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          tr -d '\r' < Cargo.toml | grep -qx "version = \"$base\""
+          tr -d '\r' < crates/core/src/release.rs | grep -qx "pub const EDITION_REVISION: u32 = ${rev};"
+
+          tr -d '\r' < CHANGELOG.md | awk -v v="$full" '/^## /{on = ($2 == v)} on && !/^## /' > notes.md
           grep -q '[^[:space:]]' notes.md
 
           echo "BASE_VERSION=$base" >> "$GITHUB_ENV"
@@ -73,7 +79,7 @@ jobs:
 
       - name: Verify reported version string
         run: |
-          actual="$(target/release/smooth.exe --version | tr -d '\r')"
+          actual="$(target/release/smooth.exe --version | tr -d '\r\n')"
           expected="Smooth ${FULL_VERSION}"
           echo "Actual:   $actual"
           echo "Expected: $expected"
@@ -85,6 +91,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $dist = "dist"
           $stage = Join-Path $dist "stage"
+          if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
           Copy-Item "target\release\smooth.exe" (Join-Path $dist "smooth.exe")
@@ -104,8 +111,28 @@ jobs:
             "$exeHash  smooth.exe",
             "$zipHash  $zipName"
           ) -join "`n"
-          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $dist) "SHA256SUMS.txt"), "$sums`n")
-          "ZIP_PATH=$zipPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $dist) "SHA256SUMS.txt"), "$sums`n", $utf8NoBom)
+
+          # Verify generated archive and checksums before publishing.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zipPath))
+          try {
+            $entries = $archive.Entries | ForEach-Object { $_.FullName }
+            Write-Output "ZIP entries: $($entries -join ', ')"
+            foreach ($req in @("smooth.exe", "LICENSE", "README.md", "README.tr.md", "CHANGELOG.md")) {
+              if ($entries -notcontains $req) { throw "Missing $req in $zipName" }
+            }
+          } finally {
+            $archive.Dispose()
+          }
+
+          "ZIP_PATH=dist/$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Verify SHA256SUMS.txt before publishing
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
 
       - name: Publish GitHub Release
         run: |
