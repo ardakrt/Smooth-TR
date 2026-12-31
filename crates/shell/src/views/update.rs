@@ -111,7 +111,12 @@ pub fn draw(ui: &mut Ui) {
         foot.cut_right(6.0);
     };
     if newer {
-        last(if matches!(u.stage, Stage::Failed(_)) { tr("Try again") } else { tr("Update now") }, Kind::Primary, Act::Update);
+        let can_auto = u.release.as_ref().is_some_and(Release::can_auto_install);
+        if can_auto {
+            last(if matches!(u.stage, Stage::Failed(_)) { tr("Try again") } else { tr("Update now") }, Kind::Primary, Act::Update);
+        } else if let Some(r) = &u.release {
+            last(tr("Open release page"), Kind::Primary, Act::Url(r.page.clone()));
+        }
         last(tr("Later"), Kind::Quiet, Act::Close);
     } else {
         last(tr("Close"), Kind::Normal, Act::Close);

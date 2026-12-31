@@ -69,7 +69,7 @@ pub fn look(link: &Link) {
 pub fn fetch(link: &Link, r: Release, trial: bool) {
     let link = link.clone();
     thread("update", move || {
-        let done = bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial));
+        let done = if !r.can_auto_install() { Err(tr("Download this release from GitHub to update manually").into()) } else { bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial)) };
         link.send(Msg::Updated(done));
     });
 }
@@ -221,10 +221,38 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("smooth.exe");
         std::fs::write(&exe, "the old one").unwrap();
-        let r = Release { version: release::Version(9, 9, 9), notes: vec![], url: String::new(), api: String::new(), size: 0, sum: String::new(), page: String::new() };
+        let r = Release {
+            version: release::Version::new(9, 9, 9, 1),
+            notes: vec![],
+            delivery: release::Delivery::DirectExe,
+            asset_name: "smooth.exe".into(),
+            url: String::new(),
+            api: String::new(),
+            size: 0,
+            sum: String::new(),
+            checksums_url: None,
+            page: String::new(),
+        };
         assert!(replace(&exe, b"not a program", &r, false).is_err());
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "the old one");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn manual_zip_release_is_never_auto_installed() {
+        let r = Release {
+            version: release::Version::new(0, 5, 0, 2),
+            notes: vec![],
+            delivery: release::Delivery::ManualZip,
+            asset_name: "Smooth-0.5.0-TR-Win11-x64.zip".into(),
+            url: "https://github.com/ardakrt/Smooth-TR/releases/download/v0.5.0-tr.2/Smooth-0.5.0-TR-Win11-x64.zip".into(),
+            api: "https://api.github.com/repos/ardakrt/Smooth-TR/releases/assets/1".into(),
+            size: 1024,
+            sum: String::new(),
+            checksums_url: None,
+            page: "https://github.com/ardakrt/Smooth-TR/releases/tag/v0.5.0-tr.2".into(),
+        };
+        assert!(!r.can_auto_install());
     }
 }

@@ -74,7 +74,8 @@ fn network_answers() {
 fn releases() {
     feed(
         &[
-            r##"{"tag_name":"v0.3.0","html_url":"https://github.com/fursonek/smooth/releases/tag/v0.3.0","body":"Hi\n## New\n- **a** [b](c) `d`\n  e","assets":[{"name":"smooth.exe","size":3000000,"digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"https://api.github.com/repos/fursonek/smooth/releases/assets/1","browser_download_url":"https://github.com/fursonek/smooth/releases/download/v0.3.0/smooth.exe"}]}"##,
+            r##"{"tag_name":"v0.5.0-tr.2","html_url":"https://github.com/ardakrt/Smooth-TR/releases/tag/v0.5.0-tr.2","body":"Hi\n## New\n- **a** [b](c) `d`\n  e","assets":[{"name":"smooth.exe","size":3000000,"digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"https://api.github.com/repos/ardakrt/Smooth-TR/releases/assets/1","browser_download_url":"https://github.com/ardakrt/Smooth-TR/releases/download/v0.5.0-tr.2/smooth.exe"}]}"##,
+            r##"{"tag_name":"v0.5.0-tr.1","html_url":"https://github.com/ardakrt/Smooth-TR/releases/tag/v0.5.0-tr.1","body":"ZIP","assets":[{"name":"Smooth-0.5.0-TR-Win11-x64.zip","size":6665701,"url":"https://api.github.com/repos/ardakrt/Smooth-TR/releases/assets/2","browser_download_url":"https://github.com/ardakrt/Smooth-TR/releases/download/v0.5.0-tr.1/Smooth-0.5.0-TR-Win11-x64.zip"}]}"##,
         ],
         |t| drop(release::read(t)),
     );
